@@ -1,6 +1,6 @@
 ; this code contains the whole game
 
-%include "third_party/SCF16/SCF16_Macros.inc"
+%include "third-party/SCF16/SCF16/SCF16_Macros.inc"
 
 %define GRAVITY_FORCE 2
 %define FLAP_VELOCITY 20
@@ -16,8 +16,8 @@ main:
 
     ; the mainloop
     .mainloop:
-        ; clearing backdround with CYAN
-        mov         al, SCF_COLOR_CYAN
+        ; clearing backdround with a good color for sky
+        mov         al, SCF_COLOR_SKY_2
         call        SCF_SetColor
         call        SCF_ClearScreen
 
@@ -43,7 +43,7 @@ main:
         .update:
 
         ; skipping this .update stage and going straight to .draw if game
-        ; hadn't started yet
+        ; hadn't started yet to not to start updating shits
         cmp         byte [game_started], 0
         je          .draw
 
@@ -59,7 +59,7 @@ main:
         call        SCF_DrawFilledRect
 
         ; grass
-        mov         al, SCF_COLOR_GREEN
+        mov         al, SCF_COLOR_GREEN_1
         call        SCF_SetColor
         mov         ax, grass
         call        SCF_DrawFilledRect
@@ -68,6 +68,42 @@ main:
         mov         ax, bird
         mov         bx, bird_animation
         call        SCF_DrawAnimatedImg
+
+        ; overlay text
+
+        ; if game not started
+        cmp         byte [game_started], 0
+        je         .draw_game0_text
+        jmp         .draw_game0_text_end
+
+        .draw_game0_text:
+            ; version
+            mov         al, SCF_COLOR_NEUTRAL_DIM
+            call        SCF_SetColor
+            mov         ax, 2 ; x=2 (lil margin)
+            mov         bx, 184 ; y=184 (bottom)
+            mov         cx, version ; str=version
+            xor         dx, dx ; use default font
+            call        SCF_DrawStr
+
+            ; title
+            mov         al, SCF_COLOR_YELLOW_1
+            call        SCF_SetColor
+            mov         ax, 96 ; x=96
+            mov         bx, 16 ; y = 0
+            mov         cx, flappy16_title ; str=flappy16_title
+            xor         dx, dx ; use default font
+            call        SCF_DrawStr
+
+            ; start_info
+            mov         al, SCF_COLOR_GRAY_3
+            call        SCF_SetColor
+            mov         ax, 80 ; x=80
+            mov         bx, 120 ; y=120
+            mov         cx, start_info ; str=start_info
+            xor         dx, dx ; use default font
+            call        SCF_DrawStr
+        .draw_game0_text_end:
 
         .render:
 
@@ -80,19 +116,33 @@ main:
 
         jmp         .mainloop
 
-; variables
-
-version: db Flappy16_VERSION ; version as string in memory (macro from MAIN.ASM)
-game_started: db 0 ; made ts to make the game start only after a flap.
-                   ; If flase, the loop will not go through .update
+;
+; functions
+;
 
 ; Decreases the bird y position by FLAP_VELOCITY to make it flap
 flap:
     sub         word [bird + SCF_Rect.y], FLAP_VELOCITY
     ret
 
-; backgounds
+;
+; variables
+;
 
+; strings
+version: db "v.", Flappy16_VERSION, 0 ; Flappy16_VERSION is macro from MAIN.ASM
+flappy16_title: db "FLAPPY16", 0
+start_info: db "PRESS SPACE", 0
+
+; bools
+game_started: db 0 ; made ts to make the game start only after a flap.
+                   ; If flase, the loop will not go through .update
+
+;
+; struc
+;
+
+; the dirt in the background
 dirt:
     istruc SCF_Rect
         at SCF_Rect.x, dw 0
@@ -101,6 +151,7 @@ dirt:
         at SCF_Rect.h, dw 16
     iend
 
+; the grass in the background
 grass:
     istruc SCF_Rect
         at SCF_Rect.x, dw 0
@@ -118,6 +169,10 @@ bird:
         at SCF_Rect.h, dw 16
     iend
 
+;
+; MISC
+;
+
 ; animation for bird
 bird_animation:
     istruc SCF_Animation
@@ -129,6 +184,10 @@ bird_animation:
 
     ; filling private shits with 0
     times (SCF_Animation_size - ($ - bird_animation)) db 0
+
+;
+; Raw datas
+;
 
 ; BIRD FRAMES
 
@@ -424,4 +483,4 @@ bird_flying_frames:
     dw bird_flying_7
 bird_flying_frames_count equ 8 ; number of frames
 
-%include "third_party/SCF16/SCF16.asm" ; SCF16 engine
+%include "third-party/SCF16/SCF16/SCF16.asm" ; SCF16 engine

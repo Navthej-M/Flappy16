@@ -1,0 +1,3 @@
+[submodule "third-party/SCF16"]
+	path = third-party/SCF16
+	url = https://github.com/Navthej-M/SCF16.git
