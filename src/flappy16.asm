@@ -2,15 +2,16 @@
 
 %include "third-party/SCF16/SCF16/SCF16_Macros.inc"
 
-%define GRAVITY_FORCE 2
-%define FLAP_VELOCITY 20
+%define GRAVITY_FORCE 1
+%define FLAP_VELOCITY 7
+%define MAX_FALL_SPEED 6
 
 ; the pre mainloop
 main:
     ; initilizing the required stuffs
     call        SCF_Init
 
-    ; setting to 1 frame reset for animations to change EVERY FRAME
+    ; 1 frame reset for animations to change EVERY FRAME (60 FPS global)
     mov         ax, 1
     call        SCF_SetFrameCountResetLimit
 
@@ -48,7 +49,20 @@ main:
         je          .draw
 
         ; gravity
-        add         word [bird + SCF_Rect.y], GRAVITY_FORCE
+        add         word [bird_velocity], GRAVITY_FORCE
+
+        ; clamping the gravity
+        cmp         word [bird_velocity], MAX_FALL_SPEED
+        jge         .clamp_velocity
+        jmp         .clamp_velocity_end
+
+        .clamp_velocity:
+            mov         word [bird_velocity], MAX_FALL_SPEED
+        .clamp_velocity_end:
+
+        ; applying gravity
+        mov         ax, [bird_velocity]
+        add         word [bird + SCF_Rect.y], ax
 
         .draw:
 
@@ -110,8 +124,7 @@ main:
         call        SCF_Render
 
         ; sleeping for reducing to 30 FPS
-        mov         ax, 33333 ; 1000000/30 for 30 FPS (but this looks like
-                              ; 2-5 FPS, ain't no problem... ig)
+        mov         ax, 16667 ; 1000000/60 for 60 FPS
         call        SCF_Sleep
 
         jmp         .mainloop
@@ -122,7 +135,7 @@ main:
 
 ; Decreases the bird y position by FLAP_VELOCITY to make it flap
 flap:
-    sub         word [bird + SCF_Rect.y], FLAP_VELOCITY
+    mov         word [bird_velocity], -FLAP_VELOCITY
     ret
 
 ;
@@ -137,6 +150,9 @@ start_info: db "PRESS SPACE", 0
 ; bools
 game_started: db 0 ; made ts to make the game start only after a flap.
                    ; If flase, the loop will not go through .update
+
+; words
+bird_velocity: dw 0
 
 ;
 ; struc
