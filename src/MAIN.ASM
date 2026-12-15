@@ -3,8 +3,8 @@
 ;
 
 %define Flappy16_MajorVersion 0
-%define Flappy16_MinorVersion 1
-%define Flappy16_PatchVersion 2
+%define Flappy16_MinorVersion 2
+%define Flappy16_PatchVersion 0
 
 %macro MAKE_VER 3
     %defstr _MAJ %1
