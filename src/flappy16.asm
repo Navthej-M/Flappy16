@@ -10,17 +10,21 @@
 %define DIRT_COLOR                  SCF_COLOR_BROWN
 %define GRASS_COLOR                 SCF_COLOR_GREEN_0
 %define PIPE_COLOR                  SCF_COLOR_EMERALD_3
+%define PIPE_LIP_COLOR             PIPE_COLOR
 
 ; bird properties
 %define GRAVITY_FORCE               1
-%define FLAP_VELOCITY               6
-%define MAX_FALL_SPEED              4
+%define FLAP_VELOCITY               7
+%define MAX_FALL_SPEED              5
 
 ; pipe propeties
 %define PIPE_WIDTH                  15
 %define PIPE_SPEED                  3
 %define PIPE_EDGE_THRESHOLD         8
-%define PIPE_GAP                    45
+%define PIPE_GAP                    50
+%define PIPES_GAP                   90
+%define PIPE_LIP_WIDTH              PIPE_WIDTH * 2
+%define PIPE_LIP_HEIGHT             2
 
 ; the pre mainloop
 main:
@@ -30,6 +34,16 @@ main:
     ; 1 frame reset for animations to change EVERY FRAME (60 FPS global)
     mov         ax, 1
     call        SCF_SetFrameCountResetLimit
+
+    ; initial pipe height
+    mov         ax, pipe_1
+    call        reset_pipe_height
+    mov         ax, pipe_2
+    call        reset_pipe_height
+    mov         ax, pipe_3
+    call        reset_pipe_height
+    mov         ax, pipe_4
+    call        reset_pipe_height
 
     ; the mainloop
     .mainloop:
@@ -76,24 +90,14 @@ main:
         add         word [bird + SCF_Rect.y], ax
 
         ; setting up pipe positions
-
-        ; if (top_pipe.x + top_pipe.w <= 0, new iteration)
-        mov         ax, [top_pipe + SCF_Rect.x],
-        add         ax, [top_pipe + SCF_Rect.w]
-        jg         .next_pipe_end
-
-        .next_pipe:
-            ; now wanna set x to SCF_SCREEN_WIDTH
-            mov         word [top_pipe + SCF_Rect.x], SCF_SCREEN_WIDTH
-
-            ; gap in new place
-            call        setup_pipes_new_gap
-        .next_pipe_end:
-
-        ; pipe (top and btm moving left)
-        sub         word [top_pipe + SCF_Rect.x], PIPE_SPEED
-        mov         ax, [top_pipe + SCF_Rect.x]
-        mov         word [btm_pipe + SCF_Rect.x], ax
+        mov         ax, pipe_1
+        call        manage_pipe
+        mov         ax, pipe_2
+        call        manage_pipe
+        mov         ax, pipe_3
+        call        manage_pipe
+        mov         ax, pipe_4
+        call        manage_pipe
 
         .draw:
 
@@ -115,18 +119,20 @@ main:
         mov         ax, grass
         call        SCF_DrawFilledRect
 
+        ; the pipes
+        mov         ax, pipe_1
+        call        draw_pipe
+        mov         ax, pipe_2
+        call        draw_pipe
+        mov         ax, pipe_3
+        call        draw_pipe
+        mov         ax, pipe_4
+        call        draw_pipe
+
         ; the bird
         mov         ax, bird
         mov         bx, bird_animation
         call        SCF_DrawAnimatedImg
-
-        ; the pipes
-        mov         al, PIPE_COLOR
-        call        SCF_SetColor
-        mov         ax, top_pipe ; top
-        call        SCF_DrawFilledRect
-        mov         ax, btm_pipe ; btm
-        call        SCF_DrawFilledRect
 
         ; overlay text
 
@@ -175,6 +181,38 @@ main:
         jmp         .mainloop
 
 ;
+; struc def
+;
+
+struc Pipe
+    .color: resb 1
+
+    .top: resb SCF_Rect_size
+    .btm: resb SCF_Rect_size
+
+    .top_lip: resb SCF_Rect_size
+    .btm_lip: resb SCF_Rect_size
+endstruc
+
+; will emit a fresh SCF_Rect anywhere
+%macro MAKE_RECT 4
+    istruc SCF_Rect
+        at SCF_Rect.x, dw %1
+        at SCF_Rect.y, dw %2
+        at SCF_Rect.w, dw %3
+        at SCF_Rect.h, dw %4
+    iend
+%endmacro
+
+%macro INIT_PIPE 1
+    db  PIPE_COLOR
+    MAKE_RECT %1, 0, PIPE_WIDTH, 0
+    MAKE_RECT %1, 0, PIPE_WIDTH, 0
+    MAKE_RECT %1, 0, PIPE_LIP_WIDTH, PIPE_LIP_HEIGHT
+    MAKE_RECT %1, 0, PIPE_LIP_WIDTH, PIPE_LIP_HEIGHT
+%endmacro
+
+;
 ; functions
 ;
 
@@ -184,11 +222,17 @@ flap:
     ret
 
 
-; Will edit top_pipe and btm_pipe with new shits
-setup_pipes_new_gap:
-    push        ax
+; Will reset the pipe's height
+;
+; Args:
+;   ax: piep
+reset_pipe_height:
+    pusha
 
-    ; top_pipe.h in position
+    mov         word  [.pipe], ax
+    mov         si, [.pipe]
+
+    ; pipe_top_peace.h in position
     ; (PIPE_EDGE_THRESHOLD, (SCREEN_HEIGHT - PIPE_GAP - PIPE_EDGE_THRESHOLD))
     ;
     ; With repseting threhold in top and btm from top and btm and leaving a gap
@@ -200,24 +244,112 @@ setup_pipes_new_gap:
 
     cmp         ax, PIPE_EDGE_THRESHOLD
     jge         .clamp_done
-    mov         ax, PIPE_EDGE_THRESHOLD ; now, ax = random from
-                                        ; PIPE_EDGE_THRESHOLD..
-                                        ; (SCREEN_HEIGHT - PIPE_GAP -
-                                        ;  PIPE_EDGE_THRESHOLD)
+    mov         ax, PIPE_EDGE_THRESHOLD
+    ; ax=rand PIPE_EDGE_THRESHOLD..(SCREEN_HEIGHT-PIPE_GAP-PIPE_EDGE_THRESHOLD)
 
     .clamp_done:
 
-    mov         word [top_pipe + SCF_Rect.h], ax ; top_pipe.h = ax
+    mov         word [si + Pipe.top + SCF_Rect.h], ax ; pipe_top_peace.h=ax
     add         ax, PIPE_GAP
-    mov         word [btm_pipe + SCF_Rect.y], ax ; btm_pipe.y = top_pipe.h +
-                                                 ; PIPE_GAP
+    mov         word [si + Pipe.btm + SCF_Rect.y], ax
+    ; pipe_btm_peace.y = pipe_top_peace.h + PIPE_GAP
     mov         ax, SCF_SCREEN_HEIGHT
-    sub         ax, [btm_pipe + SCF_Rect.y]
-    mov         word [btm_pipe + SCF_Rect.h], ax ; btm_pipe.h = SCREEN_HEIGHT -
-                                                 ; btm_pipe.y
+    sub         ax, [si + Pipe.btm + SCF_Rect.y]
+    mov         word [si + Pipe.btm + SCF_Rect.h], ax
+    ; pipe_btm_peace.h = SCREEN_HEIGHT - pipe_btm_peace.y
 
-    pop         ax
+    ; lips y
+    mov         di, [si + Pipe.top + SCF_Rect.h]
+    mov         word [si + Pipe.top_lip + SCF_Rect.y], di
+    mov         di, [si + Pipe.btm + SCF_Rect.y]
+    mov         word [si + Pipe.btm_lip + SCF_Rect.y], di
+
+    popa
     ret
+
+    ; local variables
+    .pipe: dw 0
+
+; Will edit top_pipe and btm_pipe with new shits
+;
+; Args:
+;  ax: pipe
+manage_pipe:
+    pusha
+
+    mov         word [.pipe], ax
+    mov         si, [.pipe]
+
+    ; if (pipe_top_peace.x + pipe_top_peace.w <= 0, new iteration)
+    mov         ax, [si + Pipe.top + SCF_Rect.x]
+    add         ax, [si + Pipe.top + SCF_Rect.w]
+    jg         .just_move
+    mov         word [si + Pipe.top + SCF_Rect.x], SCF_SCREEN_WIDTH
+
+    ; new height for the pipe
+    mov         ax, si
+    call        reset_pipe_height
+
+    .just_move:
+
+    ; pipe
+    mov         di, [si + Pipe.top + SCF_Rect.x]
+    sub         di, PIPE_SPEED
+    mov         word [si + Pipe.top + SCF_Rect.x], di
+    mov         word [si + Pipe.btm + SCF_Rect.x], di
+
+    ; lips
+    mov         di, [si + Pipe.top + SCF_Rect.x]
+    sub         di, PIPE_WIDTH // 2
+    mov         word [si + Pipe.top_lip + SCF_Rect.x], di
+    mov         word [si + Pipe.btm_lip + SCF_Rect.x], di
+
+    popa
+    ret
+
+    ; local variables
+    .pipe: dw 0
+
+; will draw a pipe
+;
+; Args:
+;  ax: Pipe
+draw_pipe:
+    pusha
+
+    mov         word [.pipe], ax
+    mov         si, [.pipe]
+
+    ; top
+    mov         al, PIPE_COLOR
+    call        SCF_SetColor
+    lea         ax, [si + Pipe.top]
+    call        SCF_DrawFilledRect
+
+    ; btm
+    mov         al, PIPE_COLOR
+    call        SCF_SetColor
+    lea         ax, [si + Pipe.btm]
+    call        SCF_DrawFilledRect
+
+    ; top lip
+    mov         al, PIPE_LIP_COLOR
+    call        SCF_SetColor
+    lea         ax, [si + Pipe.top_lip]
+    call        SCF_DrawFilledRect
+
+    ; btm lip
+    mov         al, PIPE_LIP_COLOR
+    call        SCF_SetColor
+    lea         ax, [si + Pipe.btm_lip]
+    call        SCF_DrawFilledRect
+
+    popa
+    ret
+
+    ; local variables
+    .pipe: dw 0
+
 ;
 ; variables
 ;
@@ -266,20 +398,17 @@ bird:
     iend
 
 ; the pipes
-top_pipe:
-    istruc SCF_Rect
-        at SCF_Rect.x, dw 0
-        at SCF_Rect.y, dw 0
-        at SCF_Rect.w, dw PIPE_WIDTH
-        at SCF_Rect.h, dw 0
-    iend
-btm_pipe:
-    istruc SCF_Rect
-        at SCF_Rect.x, dw 0
-        at SCF_Rect.y, dw 0
-        at SCF_Rect.w, dw PIPE_WIDTH
-        at SCF_Rect.h, dw 0
-    iend
+pipe_1:
+    INIT_PIPE SCF_SCREEN_WIDTH
+
+pipe_2:
+    INIT_PIPE SCF_SCREEN_WIDTH + PIPES_GAP
+
+pipe_3:
+    INIT_PIPE SCF_SCREEN_WIDTH + PIPES_GAP * 2
+
+pipe_4:
+    INIT_PIPE SCF_SCREEN_WIDTH + PIPES_GAP * 3
 
 ;
 ; MISC
