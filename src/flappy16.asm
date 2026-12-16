@@ -10,7 +10,7 @@
 %define DIRT_COLOR                  SCF_COLOR_BROWN
 %define GRASS_COLOR                 SCF_COLOR_GREEN_0
 %define PIPE_COLOR                  SCF_COLOR_EMERALD_3
-%define PIPE_LIP_COLOR             PIPE_COLOR
+%define PIPE_LIP_COLOR              PIPE_COLOR
 
 ; bird properties
 %define GRAVITY_FORCE               1
@@ -18,13 +18,15 @@
 %define MAX_FALL_SPEED              5
 
 ; pipe propeties
+%define PIPE_COUNT                  2
 %define PIPE_WIDTH                  15
 %define PIPE_SPEED                  3
 %define PIPE_EDGE_THRESHOLD         8
 %define PIPE_GAP                    50
 %define PIPES_GAP                   90
-%define PIPE_LIP_WIDTH              PIPE_WIDTH * 2
+%define PIPE_LIP_WIDTH              PIPE_WIDTH + 6
 %define PIPE_LIP_HEIGHT             2
+%define PIPE_LIP_OFFSET             ((PIPE_LIP_WIDTH - PIPE_WIDTH) / 2)
 
 ; the pre mainloop
 main:
@@ -232,7 +234,7 @@ reset_pipe_height:
     mov         word  [.pipe], ax
     mov         si, [.pipe]
 
-    ; pipe_top_peace.h in position
+    ; pipe,top.h in position
     ; (PIPE_EDGE_THRESHOLD, (SCREEN_HEIGHT - PIPE_GAP - PIPE_EDGE_THRESHOLD))
     ;
     ; With repseting threhold in top and btm from top and btm and leaving a gap
@@ -244,24 +246,26 @@ reset_pipe_height:
 
     cmp         ax, PIPE_EDGE_THRESHOLD
     jge         .clamp_done
-    mov         ax, PIPE_EDGE_THRESHOLD
     ; ax=rand PIPE_EDGE_THRESHOLD..(SCREEN_HEIGHT-PIPE_GAP-PIPE_EDGE_THRESHOLD)
+    mov         ax, PIPE_EDGE_THRESHOLD
 
     .clamp_done:
 
-    mov         word [si + Pipe.top + SCF_Rect.h], ax ; pipe_top_peace.h=ax
+    mov         word [si + Pipe.top + SCF_Rect.h], ax ; pipe.top.h = ax
     add         ax, PIPE_GAP
+    ; pipe.btm.y = pipe.top.h + PIPE_GAP
     mov         word [si + Pipe.btm + SCF_Rect.y], ax
-    ; pipe_btm_peace.y = pipe_top_peace.h + PIPE_GAP
     mov         ax, SCF_SCREEN_HEIGHT
     sub         ax, [si + Pipe.btm + SCF_Rect.y]
+    ; pipe,btm.h = SCREEN_HEIGHT - pipe.btm.y
     mov         word [si + Pipe.btm + SCF_Rect.h], ax
-    ; pipe_btm_peace.h = SCREEN_HEIGHT - pipe_btm_peace.y
 
     ; lips y
     mov         di, [si + Pipe.top + SCF_Rect.h]
+    ; pipe.top_lip.y = pipe.top.h
     mov         word [si + Pipe.top_lip + SCF_Rect.y], di
     mov         di, [si + Pipe.btm + SCF_Rect.y]
+    ; pipe.btm_lip.y = pipe.btm.y
     mov         word [si + Pipe.btm_lip + SCF_Rect.y], di
 
     popa
@@ -280,7 +284,7 @@ manage_pipe:
     mov         word [.pipe], ax
     mov         si, [.pipe]
 
-    ; if (pipe_top_peace.x + pipe_top_peace.w <= 0, new iteration)
+    ; if (pipe.top.x + pipe.top.w <= 0, new iteration)
     mov         ax, [si + Pipe.top + SCF_Rect.x]
     add         ax, [si + Pipe.top + SCF_Rect.w]
     jg         .just_move
@@ -300,7 +304,7 @@ manage_pipe:
 
     ; lips
     mov         di, [si + Pipe.top + SCF_Rect.x]
-    sub         di, PIPE_WIDTH // 2
+    sub         di, PIPE_LIP_OFFSET
     mov         word [si + Pipe.top_lip + SCF_Rect.x], di
     mov         word [si + Pipe.btm_lip + SCF_Rect.x], di
 
