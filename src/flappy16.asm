@@ -9,8 +9,8 @@
 %define SKY_COLOR                   SCF_COLOR_SKY_2
 %define DIRT_COLOR                  SCF_COLOR_BROWN
 %define GRASS_COLOR                 SCF_COLOR_GREEN_0
-%define PIPE_COLOR                  SCF_COLOR_EMERALD_3
-%define PIPE_LIP_COLOR              PIPE_COLOR
+%define PIPE_COLOR                  SCF_COLOR_EMERALD_4
+%define PIPE_LIP_COLOR              SCF_COLOR_EMERALD_7
 
 ; bird properties
 %define GRAVITY_FORCE               1
@@ -18,7 +18,6 @@
 %define MAX_FALL_SPEED              5
 
 ; pipe propeties
-%define PIPE_COUNT                  2
 %define PIPE_WIDTH                  15
 %define PIPE_SPEED                  3
 %define PIPE_EDGE_THRESHOLD         8
