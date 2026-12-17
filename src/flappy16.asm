@@ -3,7 +3,7 @@
 %include "third-party/SCF16/SCF16/SCF16_Macros.inc"
 
 ; core game properties
-%define FPS                         120
+%define FPS                         60
 
 ; colors
 %define HOME_VERSION_COLOR          SCF_COLOR_NEUTRAL_DIM
@@ -17,27 +17,23 @@
 
 ; bird properties
 %define GRAVITY_FORCE               1
-%define FLAP_VELOCITY               7
-%define MAX_FALL_SPEED              5
+%define FLAP_VELOCITY               6
+%define MAX_FALL_SPEED              10
 
 ; pipe propeties
 %define PIPE_WIDTH                  15
-%define PIPE_SPEED                  2
-%define PIPE_EDGE_THRESHOLD         8
-%define PIPE_GAP                    60
-%define PIPES_GAP                   90
-%define PIPE_LIP_WIDTH              PIPE_WIDTH + 6
-%define PIPE_LIP_HEIGHT             2
+%define PIPE_SPEED                  1
+%define PIPE_EDGE_THRESHOLD         10
+%define PIPE_GAP                    50
+%define PIPES_GAP                   85
+%define PIPE_LIP_WIDTH              PIPE_WIDTH + 4
+%define PIPE_LIP_HEIGHT             6
 %define PIPE_LIP_OFFSET             ((PIPE_LIP_WIDTH - PIPE_WIDTH) / 2)
 
 ; the pre mainloop
 main:
     ; initilizing the required stuffs
     call        SCF_Init
-
-    ; 1 frame reset for animations to change EVERY FRAME (60 FPS global)
-    mov         ax, 1
-    call        SCF_SetFrameCountResetLimit
 
     ; initial pipe height
     mov         ax, pipe_1
@@ -178,9 +174,9 @@ main:
 
         call        SCF_Render
 
-        ; sleeping for reducing to 30 FPS
-        mov         ax, 1000000//FPS ; 1000000//60 for 60 FPS
-        call        SCF_Sleep
+        ; sleeping for reducing to FPS
+        mov         ax, FPS
+        call        SCF_DelayForFPS
 
         jmp         .mainloop
 
@@ -423,7 +419,7 @@ pipe_4:
 ; animation for bird
 bird_animation:
     istruc SCF_Animation
-        at SCF_Animation.change_frame, dw 1
+        at SCF_Animation.change_frame, dw 4
         at SCF_Animation.total_frames, dw bird_flying_frames_count
         at SCF_Animation.frames_org,   dw bird_flying_frames
         at SCF_Animation.playing,      db 1
