@@ -6,11 +6,14 @@
 %define FPS                         120
 
 ; colors
-%define SKY_COLOR                   SCF_COLOR_SKY_2
+%define HOME_VERSION_COLOR          SCF_COLOR_NEUTRAL_DIM
+%define HOME_TITLE_COLOR            SCF_COLOR_YELLOW_1
+%define HOME_PRESSSPACE_COLOR       SCF_COLOR_GRAY_3
+%define SKY_COLOR                   SCF_COLOR_LIGHT_CYAN
 %define DIRT_COLOR                  SCF_COLOR_BROWN
-%define GRASS_COLOR                 SCF_COLOR_GREEN_0
-%define PIPE_COLOR                  SCF_COLOR_EMERALD_4
-%define PIPE_LIP_COLOR              SCF_COLOR_EMERALD_7
+%define GRASS_COLOR                 SCF_COLOR_LIGHT_GREEN
+%define PIPE_COLOR                  SCF_COLOR_GREEN
+%define PIPE_LIP_COLOR              SCF_COLOR_EMERALD_1
 
 ; bird properties
 %define GRAVITY_FORCE               1
@@ -19,9 +22,9 @@
 
 ; pipe propeties
 %define PIPE_WIDTH                  15
-%define PIPE_SPEED                  3
+%define PIPE_SPEED                  2
 %define PIPE_EDGE_THRESHOLD         8
-%define PIPE_GAP                    50
+%define PIPE_GAP                    60
 %define PIPES_GAP                   90
 %define PIPE_LIP_WIDTH              PIPE_WIDTH + 6
 %define PIPE_LIP_HEIGHT             2
@@ -144,7 +147,7 @@ main:
 
         .draw_game0_text:
             ; version
-            mov         al, SCF_COLOR_NEUTRAL_DIM
+            mov         al, HOME_VERSION_COLOR
             call        SCF_SetColor
             mov         ax, 2 ; x=2 (lil margin)
             mov         bx, 184 ; y=184 (bottom)
@@ -153,7 +156,7 @@ main:
             call        SCF_DrawStr
 
             ; title
-            mov         al, SCF_COLOR_YELLOW_1
+            mov         al, HOME_TITLE_COLOR
             call        SCF_SetColor
             mov         ax, 96 ; x=96
             mov         bx, 16 ; y = 0
@@ -161,8 +164,8 @@ main:
             xor         dx, dx ; use default font
             call        SCF_DrawStr
 
-            ; start_info
-            mov         al, SCF_COLOR_GRAY_3
+            ; start_info (PRESS SPACE)
+            mov         al, HOME_PRESSSPACE_COLOR
             call        SCF_SetColor
             mov         ax, 80 ; x=80
             mov         bx, 120 ; y=120
