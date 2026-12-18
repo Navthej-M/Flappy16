@@ -17,14 +17,15 @@
 
 ; bird properties
 %define GRAVITY_FORCE               1
-%define FLAP_VELOCITY               6
+%define FLAP_VELOCITY               7
 %define MAX_FALL_SPEED              10
+%define BIRD_ANIMATION_CHANGE_FRAME 4
 
 ; pipe propeties
 %define PIPE_WIDTH                  15
 %define PIPE_SPEED                  1
-%define PIPE_EDGE_THRESHOLD         10
-%define PIPE_GAP                    50
+%define PIPE_EDGE_THRESHOLD         20
+%define PIPE_GAP                    60
 %define PIPES_GAP                   85
 %define PIPE_LIP_WIDTH              PIPE_WIDTH + 4
 %define PIPE_LIP_HEIGHT             6
@@ -399,6 +400,7 @@ bird:
         at SCF_Rect.h, dw 16
     iend
 
+
 ; the pipes
 pipe_1:
     INIT_PIPE SCF_SCREEN_WIDTH
@@ -419,7 +421,7 @@ pipe_4:
 ; animation for bird
 bird_animation:
     istruc SCF_Animation
-        at SCF_Animation.change_frame, dw 4
+        at SCF_Animation.change_frame, dw BIRD_ANIMATION_CHANGE_FRAME
         at SCF_Animation.total_frames, dw bird_flying_frames_count
         at SCF_Animation.frames_org,   dw bird_flying_frames
         at SCF_Animation.playing,      db 1

@@ -1,22 +1,21 @@
 AS = nasm
-LD = ld
-
 OUTPUT_TYPE = bin
 
-BIN_DIR = bin
+BUILD_DIR = build
+ISO_ROOT = $(BUILD_DIR)/iso_root
 SRC = src/MAIN.ASM
-OUTPUT = $(BIN_DIR)/flappy16
 
-COMPILED_OUTPUTS = $(BIN_DIR)
+RAW_BIN = $(BUILD_DIR)/flappy16.bin
+DISK_IMG = $(BUILD_DIR)/flappy16.img
+ISO_IMG = $(BUILD_DIR)/flappy16.iso
 
 QEMU = qemu-system-i386
 QEMU_EXTRA_FLAGS = --full-screen
 
 #
-# bochs config
+# Bochs config
 #
 
-# bochs + gamescope display settings
 BOCHS = bochs
 GAMESCOPE = gamescope
 GAME_W = 720
@@ -33,31 +32,52 @@ BOCHS_SPT = 33
 BOCHS_CYL_SIZE = $(shell echo $$(($(BOCHS_HEADS) * $(BOCHS_SPT) * 512)))
 
 #
-# bochs config end
+# Bochs config end
 #
 
-.PHONY: all emulate-qemu emulate-bochs clean
+.PHONY: all image iso emulate-qemu emulate-bochs clean
 
-all:
-	@mkdir -p $(COMPILED_OUTPUTS)
-	$(AS) $(SRC) -f$(OUTPUT_TYPE) -o $(OUTPUT)
+all: image
 
-emulate-qemu: all
-	$(QEMU) $(QEMU_EXTRA_FLAGS) -hda $(OUTPUT)
+# assembling flat binary
+$(RAW_BIN): $(SRC)
+	@mkdir -p $(BUILD_DIR)
+	$(AS) $(SRC) -f $(OUTPUT_TYPE) -o $(RAW_BIN)
 
-emulate-bochs: all
-	@rm -f $(OUTPUT).lock
-	@size=$$(wc -c < $(OUTPUT)); \
+# building a standard 1.44 MB floppy/disk image (apparently, works for QEMU, Bochs, USB dd, and El Torito)
+image: $(DISK_IMG)
+
+$(DISK_IMG): $(RAW_BIN)
+	@mkdir -p $(BUILD_DIR)
+	dd if=/dev/zero of=$(DISK_IMG) bs=1024 count=1440 status=none
+	dd if=$(RAW_BIN) of=$(DISK_IMG) conv=notrunc status=none
+
+# building a real El Torito floppy-emulation ISO for CD/DVD or Ventoy
+iso: $(ISO_IMG)
+
+$(ISO_IMG): $(DISK_IMG)
+	@rm -rf $(ISO_ROOT)
+	@mkdir -p $(ISO_ROOT)
+	cp $(DISK_IMG) $(ISO_ROOT)/flappy16.img
+	xorriso -as mkisofs -b flappy16.img -o $(ISO_IMG) $(ISO_ROOT)
+
+emulate-qemu: image
+	$(QEMU) $(QEMU_EXTRA_FLAGS) -drive format=raw,file=$(DISK_IMG)
+
+emulate-bochs: image
+	@rm -f $(DISK_IMG).lock
+	@size=$$(wc -c < $(DISK_IMG)); \
 	cyl_bytes=$(BOCHS_CYL_SIZE); \
 	cyls=$$(( (size + cyl_bytes - 1) / cyl_bytes )); \
 	padded=$$(( cyls * cyl_bytes )); \
-	if [ "$$size" -lt "$$padded" ]; then truncate -s "$$padded" $(OUTPUT); fi; \
+	if [ "$$size" -lt "$$padded" ]; then truncate -s "$$padded" $(DISK_IMG); fi; \
 	$(GAMESCOPE) -f -w $(GAME_W) -h $(GAME_H) -W $(OUT_W) -H $(OUT_H) -S $(SCALE) -F $(FILTER) -- \
 		env SDL_VIDEODRIVER=x11 $(BOCHS) -q -f /dev/null \
 			'clock: sync=realtime, rtc_sync=1' \
 			'vga: update_freq=60' \
 			'display_library: sdl2, options="$(BOCHS_GUI_OPTS)"' \
 			'boot: disk' \
-			"ata0-master: type=disk, mode=flat, path=\"$(OUTPUT)\", cylinders=$$cyls, heads=$(BOCHS_HEADS), spt=$(BOCHS_SPT)"
+			"ata0-master: type=disk, mode=flat, path=\"$(DISK_IMG)\", cylinders=$$cyls, heads=$(BOCHS_HEADS), spt=$(BOCHS_SPT)"
+
 clean:
-	rm -fr $(COMPILED_OUTPUTS)
+	rm -rf $(BUILD_DIR)
