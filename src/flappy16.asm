@@ -4,6 +4,9 @@
 
 ; core game properties
 %define FPS                         60
+%define SCORE_FONT_WIDTH            16
+%define SCORE_FONT_HEIGHT           16
+%define SCORE_SHADOW_OFFSET         2
 
 ; colors
 %define HOME_VERSION_COLOR          SCF_COLOR_NEUTRAL_DIM
@@ -14,6 +17,9 @@
 %define GRASS_COLOR                 SCF_COLOR_LIGHT_GREEN
 %define PIPE_COLOR                  SCF_COLOR_GREEN
 %define PIPE_LIP_COLOR              SCF_COLOR_EMERALD_1
+%define SCORE_COLOR                 SCF_COLOR_WHITE
+%define SCORE_SHADOW_COLOR          SCF_COLOR_BLACK
+
 
 ; bird properties
 %define GRAVITY_FORCE               1
@@ -102,6 +108,10 @@ main:
 
         .draw:
 
+        ;
+        ; always
+        ;
+
         ; clearing backdround with a good color for sky
         mov         al, SKY_COLOR
         call        SCF_SetColor
@@ -123,7 +133,7 @@ main:
         ; the pipes
         mov         cx, PIPES_COUNT
         mov         si, pipes
-        ._draw_pipe_for_all_pipe;
+        ._draw_pipe_for_all_pipe:
             mov         ax, si
             call        draw_pipe
             add         si, Pipe_size
@@ -134,15 +144,14 @@ main:
         mov         bx, bird_animation
         call        SCF_DrawAnimatedImg
 
-        ; overlay text
-
-        ; if game not started
+        ;
+        ; only if game not started
+        ;
         cmp         byte [game_started], 0
-        je         .draw_game0_text
-        jmp         .draw_game0_text_end
+        jne         .draw_only_while_game_started
 
-        .draw_game0_text:
-            ; version
+        .draw_only_while_game_not_started:
+            ; version text
             mov         al, HOME_VERSION_COLOR
             call        SCF_SetColor
             mov         ax, 2 ; x=2 (lil margin)
@@ -151,7 +160,7 @@ main:
             xor         dx, dx ; use default font
             call        SCF_DrawStr
 
-            ; title
+            ; title text
             mov         al, HOME_TITLE_COLOR
             call        SCF_SetColor
             mov         ax, 96 ; x=96
@@ -160,7 +169,7 @@ main:
             xor         dx, dx ; use default font
             call        SCF_DrawStr
 
-            ; start_info (PRESS SPACE)
+            ; start_info (PRESS SPACE) text
             mov         al, HOME_PRESSSPACE_COLOR
             call        SCF_SetColor
             mov         ax, 80 ; x=80
@@ -168,7 +177,48 @@ main:
             mov         cx, start_info ; str=start_info
             xor         dx, dx ; use default font
             call        SCF_DrawStr
-        .draw_game0_text_end:
+
+            ; skipping part to RESPECT `only if game started` section
+            jmp         .render
+
+        ;
+        ; only if game started
+        ;
+
+        .draw_only_while_game_started:
+            ; for score shadw and score, ima draw shdow first then score after
+            ; it with negative to the offset cuz shadow is the one whose drawn 
+            ; first and is at the center
+
+            ; score
+            mov         al, SCORE_SHADOW_COLOR
+            call        SCF_SetColor
+
+            mov         ax, [score]
+            call        u16_to_str  ; ax = str ptr, bx = len in digits
+            mov         cx, ax ; cx = string
+
+            mov         ax, bx ; ax = length (digits)
+            imul        ax, SCORE_FONT_WIDTH ; ax = length * 16 = pixel width
+
+            mov         bx, SCF_SCREEN_WIDTH ; bx = screen_width
+            sub         bx, ax  ; bx = screen_width - pixel_width
+            shr         bx, 1 ; bx = (screen_width - pixel_width) / 2 = x
+
+            mov         ax, bx ; ax = x (for SCF_DrawStr)
+            mov         bx, 8 ; bx = y
+            mov         dx, score_font
+            call        SCF_DrawStr
+
+            ; score shadow
+            mov         si, ax ; saving x in si
+            mov         al, SCORE_COLOR
+            call        SCF_SetColor
+
+            mov         ax, si ; ax is back
+            add         ax, -SCORE_SHADOW_OFFSET
+            add         bx, -SCORE_SHADOW_OFFSET ; new position for the text
+            call        SCF_DrawStr ; other all are fine
 
         .render:
 
@@ -352,6 +402,45 @@ draw_pipe:
     ; local variables
     .pipe: dw 0
 
+; Will convert number into a bykk terminated string
+;
+; Args:
+;   ax: number
+;
+; Return:
+;   ax: pointer to the string
+;   bx: length of string with no null terminator counted
+u16_to_str:
+    push        cx
+    push        dx
+    push        di
+
+    mov         di, .num_buf + 5 ; pointing to the last byte the buffer
+    mov         byte [di], 0 ; null-terminating it
+    mov         bx, 10  ; base 10 divisor
+    mov         word [.len], 0 ; len = 0
+    .loop:
+        inc         word [.len] ; ++(length of string with no null terminator)
+        xor         dx, dx   ; clearing high word for 32-bit DX:AX / 10
+        div         bx       ; AX = quotient, DX = remainder (0..9)
+        add         dl, '0'  ; converting remainder to ASCII digit
+        dec         di       ; moving backward in buffer
+        mov         [di], dl ; storing digit
+        test        ax, ax  ; quotient == 0?
+        jnz         .loop    ; keep going if digits remain
+
+    mov         ax, di ; returning pointer to first digit in AX
+    mov         bx, [.len]
+
+    pop         di
+    pop         dx
+    pop         cx
+    ret
+
+    ; local variables
+    .num_buf: times 6 db 0       ; max 5 digits ("65535") + 1 null byte
+    .len: dw 0
+
 ;
 ; variables
 ;
@@ -367,6 +456,7 @@ game_started: db 0 ; made ts to make the game start only after a flap.
 
 ; words
 bird_velocity: dw 0
+score: dw 0
 
 ;
 ; struc
@@ -427,6 +517,35 @@ bird_animation:
 
     ; filling private shits with 0
     times (SCF_Animation_size - ($ - bird_animation)) db 0
+
+; score font
+score_font:
+    istruc SCF_Font
+        at SCF_Font.w,          dw SCORE_FONT_WIDTH
+        at SCF_Font.h,          dw SCORE_FONT_HEIGHT
+        at SCF_Font.font_table, dw _score_font_table
+    iend
+
+; score font table
+_score_font_table:
+    times 32 dw _score_16x16_unknown ; 0-31
+
+    dw _score_16x16_blank ; space
+
+    times 15 dw _score_16x16_unknown ; 33-47
+
+    dw _score_16x16_0
+    dw _score_16x16_1
+    dw _score_16x16_2
+    dw _score_16x16_3
+    dw _score_16x16_4
+    dw _score_16x16_5
+    dw _score_16x16_6
+    dw _score_16x16_7
+    dw _score_16x16_8
+    dw _score_16x16_9
+
+    times 70 dw _score_16x16_unknown ; 58-127
 
 %include "src/raw.asm" ; contains bird sprites and all
 %include "third-party/SCF16/SCF16/SCF16.asm" ; SCF16 engine
