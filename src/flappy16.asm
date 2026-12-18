@@ -22,11 +22,12 @@
 %define BIRD_ANIMATION_CHANGE_FRAME 4
 
 ; pipe propeties
+%define PIPES_COUNT                 4
+%define PIPES_GAP                   85 ; gap among seperate pipes
 %define PIPE_WIDTH                  15
 %define PIPE_SPEED                  1
 %define PIPE_EDGE_THRESHOLD         20
-%define PIPE_GAP                    60
-%define PIPES_GAP                   85
+%define PIPE_GAP                    65 ; gap in one pipe (by top and btm)
 %define PIPE_LIP_WIDTH              PIPE_WIDTH + 4
 %define PIPE_LIP_HEIGHT             6
 %define PIPE_LIP_OFFSET             ((PIPE_LIP_WIDTH - PIPE_WIDTH) / 2)
@@ -36,15 +37,14 @@ main:
     ; initilizing the required stuffs
     call        SCF_Init
 
-    ; initial pipe height
-    mov         ax, pipe_1
-    call        reset_pipe_height
-    mov         ax, pipe_2
-    call        reset_pipe_height
-    mov         ax, pipe_3
-    call        reset_pipe_height
-    mov         ax, pipe_4
-    call        reset_pipe_height
+    ; setting up initial pipe height for all pipes
+    mov         cx, PIPES_COUNT ; to repeat PIPES_COUNT times
+    mov         si, pipes ; si is the chosen one to point to the pipes
+    ._initial_reset_pipe_height_for_all_pipes:
+        mov         ax, si ; ax now pointing the pipe which si was
+        call        reset_pipe_height ; needed ax to point ONE pipe and it is
+        add         si, Pipe_size ; moving si to next pipe so next loop, next
+        loop        ._initial_reset_pipe_height_for_all_pipes ; loop ts
 
     ; the mainloop
     .mainloop:
@@ -90,15 +90,15 @@ main:
         mov         ax, [bird_velocity]
         add         word [bird + SCF_Rect.y], ax
 
-        ; setting up pipe positions
-        mov         ax, pipe_1
-        call        manage_pipe
-        mov         ax, pipe_2
-        call        manage_pipe
-        mov         ax, pipe_3
-        call        manage_pipe
-        mov         ax, pipe_4
-        call        manage_pipe
+        ; setting up pipe positions (same logic used before the mainloop for 
+        ; initial height for all pipes)
+        mov         cx, PIPES_COUNT
+        mov         si, pipes
+        ._manage_pipe_for_all_pipe:
+            mov         ax, si
+            call        manage_pipe
+            add         si, Pipe_size
+            loop        ._manage_pipe_for_all_pipe
 
         .draw:
 
@@ -121,14 +121,13 @@ main:
         call        SCF_DrawFilledRect
 
         ; the pipes
-        mov         ax, pipe_1
-        call        draw_pipe
-        mov         ax, pipe_2
-        call        draw_pipe
-        mov         ax, pipe_3
-        call        draw_pipe
-        mov         ax, pipe_4
-        call        draw_pipe
+        mov         cx, PIPES_COUNT
+        mov         si, pipes
+        ._draw_pipe_for_all_pipe;
+            mov         ax, si
+            call        draw_pipe
+            add         si, Pipe_size
+            loop        ._draw_pipe_for_all_pipe
 
         ; the bird
         mov         ax, bird
@@ -402,17 +401,16 @@ bird:
 
 
 ; the pipes
-pipe_1:
-    INIT_PIPE SCF_SCREEN_WIDTH
-
-pipe_2:
-    INIT_PIPE SCF_SCREEN_WIDTH + PIPES_GAP
-
-pipe_3:
-    INIT_PIPE SCF_SCREEN_WIDTH + PIPES_GAP * 2
-
-pipe_4:
-    INIT_PIPE SCF_SCREEN_WIDTH + PIPES_GAP * 3
+pipes:
+    ; tthis macro will make $(PIPES_COUNT) pipes and initilize each with
+    ; default values. I am forced to use macro cuz other ways are even brutal;
+    %assign _i 0 ; i = 0
+    %rep PIPES_COUNT ; repeat PIPES_COUNT times
+        INIT_PIPE (SCF_SCREEN_WIDTH + PIPES_GAP * _i) ; initilize that pipe
+                                                      ; with respect to the gap
+        %assign _i (_i + 1) ; ++_i
+    %endrep
+    %undef _i ; fuck _i
 
 ;
 ; MISC
