@@ -54,18 +54,17 @@ main:
 
     ; the mainloop
     .mainloop:
-        .inputs:
+        .INPUTS:
 
         call        SCF_KeyPress
         cmp         ax, 0
-        je          .update
+        je          .UPDATE
 
         ; managing keys
 
         ; ' ' -> FLAP
         cmp         al, ' '
-        je          .do_flap
-        jmp         .do_flap_end
+        jne          .do_flap
 
         ; set game_started to true (only matters at first loop anyway) and flap
         .do_flap:
@@ -73,20 +72,19 @@ main:
             call        flap
         .do_flap_end:
 
-        .update:
+        .UPDATE:
 
         ; skipping this .update stage and going straight to .draw if game
         ; hadn't started yet to not to start updating shits
         cmp         byte [game_started], 0
-        je          .draw
+        je          .DRAW
 
         ; gravity
         add         word [bird_velocity], GRAVITY_FORCE
 
         ; clamping the gravity
         cmp         word [bird_velocity], MAX_FALL_SPEED
-        jge         .clamp_velocity
-        jmp         .clamp_velocity_end
+        jle         .clamp_velocity_end
 
         .clamp_velocity:
             mov         word [bird_velocity], MAX_FALL_SPEED
@@ -106,7 +104,16 @@ main:
             add         si, Pipe_size
             loop        ._manage_pipe_for_all_pipe
 
-        .draw:
+        ; collision and score
+        call        is_bird_good ; ax = 1 if true and 0 if not
+        cmp         ax, 1
+        je          .bird_alive
+        call        game_over
+
+        .bird_alive:
+            call        update_score
+
+        .DRAW:
 
         ;
         ; always
@@ -179,7 +186,7 @@ main:
             call        SCF_DrawStr
 
             ; skipping part to RESPECT `only if game started` section
-            jmp         .render
+            jmp         .RENDER
 
         ;
         ; only if game started
@@ -220,7 +227,7 @@ main:
             add         bx, -SCORE_SHADOW_OFFSET ; new position for the text
             call        SCF_DrawStr ; other all are fine
 
-        .render:
+        .RENDER:
 
         call        SCF_Render
 
@@ -236,6 +243,7 @@ main:
 
 struc Pipe
     .color: resb 1
+    .passed: resb 1
 
     .top: resb SCF_Rect_size
     .btm: resb SCF_Rect_size
@@ -243,24 +251,6 @@ struc Pipe
     .top_lip: resb SCF_Rect_size
     .btm_lip: resb SCF_Rect_size
 endstruc
-
-; will emit a fresh SCF_Rect anywhere
-%macro MAKE_RECT 4
-    istruc SCF_Rect
-        at SCF_Rect.x, dw %1
-        at SCF_Rect.y, dw %2
-        at SCF_Rect.w, dw %3
-        at SCF_Rect.h, dw %4
-    iend
-%endmacro
-
-%macro INIT_PIPE 1
-    db  PIPE_COLOR
-    MAKE_RECT %1, 0, PIPE_WIDTH, 0
-    MAKE_RECT %1, 0, PIPE_WIDTH, 0
-    MAKE_RECT %1, 0, PIPE_LIP_WIDTH, PIPE_LIP_HEIGHT
-    MAKE_RECT %1, 0, PIPE_LIP_WIDTH, PIPE_LIP_HEIGHT
-%endmacro
 
 ;
 ; functions
@@ -337,6 +327,7 @@ manage_pipe:
     add         ax, [si + Pipe.top + SCF_Rect.w]
     jg         .just_move
     mov         word [si + Pipe.top + SCF_Rect.x], SCF_SCREEN_WIDTH
+    mov         byte [si + Pipe.passed], 0 ; passed=false
 
     ; new height for the pipe
     mov         ax, si
@@ -441,6 +432,100 @@ u16_to_str:
     .num_buf: times 6 db 0       ; max 5 digits ("65535") + 1 null byte
     .len: dw 0
 
+; Will return true if the bird is on the screen and is not touching the pipe
+; and vice versa
+;
+; Return:
+;  ax: 1/0
+is_bird_good:
+    push        bx
+    push        si
+    push        cx
+
+    ; bird in screen bounds?
+    mov         si, bird
+    cmp         word [si + SCF_Rect.y], 0
+    jl          .false                    ; above top of screen
+    mov         ax, [si + SCF_Rect.y]
+    add         ax, [si + SCF_Rect.h]     ; bird.y + bird.h (bottom edge)
+    cmp         ax, SCF_SCREEN_HEIGHT
+    jg          .false                    ; below bottom of screen
+
+    ; bird vs every pipe
+    mov         si, pipes
+    mov         cx, PIPES_COUNT
+    .check_pipes:
+        ; bird vs this pipe's top rect
+        mov         ax, bird
+        lea         bx, [si + Pipe.top]
+        call        SCF_CheckRectCollision
+        cmp         ax, 0
+        jne         .false
+
+        ; bird vs this pipe's btm rect
+        mov         ax, bird
+        lea         bx, [si + Pipe.btm]
+        call        SCF_CheckRectCollision
+        cmp         ax, 0
+        jne         .false
+
+        add         si, Pipe_size
+        loop        .check_pipes
+
+    ; all good
+    mov         ax, 1
+    jmp         .done
+
+    .false:
+        xor         ax, ax
+
+    .done:
+    pop         cx
+    pop         si
+    pop         bx
+    ret
+
+;TODO: change to an actual game over function
+game_over:
+    pusha
+    mov         ax, 0
+    mov         word [bird_animation + SCF_Animation.playing], ax
+    popa
+    ret
+
+; Check all the pipe: if a pipe's right edge is behind the bird and hasn't been
+; scored yet, score.
+update_score:
+    push        di
+    push        si
+    push        ax
+
+    mov         cx, PIPES_COUNT
+    mov         si, pipes
+    .loop:
+        cmp         byte [si + Pipe.passed], 1
+        je          .next ; if already scored from this pipe, skippin'
+
+        ; pipe.right >= bird.x?
+        mov         ax, [si + Pipe.top + SCF_Rect.x]
+        add         ax, [si + Pipe.top + SCF_Rect.w] ; pipe.right
+        cmp         ax, [bird + SCF_Rect.x]
+        jg          .next ; >=, still in front, fuk score
+
+        ; bird passed it: score
+        mov         byte [si + Pipe.passed], 1 ; marking this pipe passed
+        inc         word [score]
+
+    .next:
+        add         si, Pipe_size
+        loop        .loop ; check next pipe
+
+    .done:
+
+    pop         ax
+    pop         si
+    pop         di
+    ret
 ;
 ; variables
 ;
@@ -492,6 +577,25 @@ bird:
 
 ; the pipes
 pipes:
+    ; will emit a fresh SCF_Rect anywhere
+    %macro MAKE_RECT 4
+        istruc SCF_Rect
+            at SCF_Rect.x, dw %1
+            at SCF_Rect.y, dw %2
+            at SCF_Rect.w, dw %3
+            at SCF_Rect.h, dw %4
+        iend
+    %endmacro
+
+    %macro INIT_PIPE 1
+        db  PIPE_COLOR
+        db  0
+        MAKE_RECT %1, 0, PIPE_WIDTH, 0
+        MAKE_RECT %1, 0, PIPE_WIDTH, 0
+        MAKE_RECT %1, 0, PIPE_LIP_WIDTH, PIPE_LIP_HEIGHT
+        MAKE_RECT %1, 0, PIPE_LIP_WIDTH, PIPE_LIP_HEIGHT
+    %endmacro
+
     ; tthis macro will make $(PIPES_COUNT) pipes and initilize each with
     ; default values. I am forced to use macro cuz other ways are even brutal;
     %assign _i 0 ; i = 0
