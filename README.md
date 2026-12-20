@@ -25,7 +25,20 @@ Some screenshots:
 - `make emulate-bochs` (NOTE: This is just a wrapper and is not sure will work on every PC) will emulate the image via `bochs`
 
 > [!NOTE]
-> From QEMU and BOCHS, BOCHS with `clock: sync=realtime, rtc_sync=1` is more accurate to real hardware. Sometimes, `qemu` would feel too slow, then just change the `FPS` macro in `src/flappy16.asm` and rebuild to go on.
+> From QEMU and BOCHS, BOCHS with `clock: sync=realtime, rtc_sync=1` is more accurate to real hardware. Sometimes, `qemu` would feel too
+  slow, then just change the `FPS` macro in `src/flappy16.asm` and rebuild to go on.
+
+## How to emulate the game
+
+To emulate this, the most liekly going to work way would be to to:
+- Grab the `flappy16.img` from the releases (or clone this repo and run `make`)
+- Run on bochs with strictly `clock: sync=realtime, rtc_sync=1` (or after running `make`, `flappy16.img` will be inside `build/`, so
+  running `make emulate-bochs` would most likely work)
+
+> [!NOTE]
+> As I mentioned before, since this is 16 bit real mode, the FPS would vary on different environments. Among `qemu` and `bochs`, `bochs`
+  with flags like `clock: sync=realtime, rtc_sync=1`. I tested this on bare metal too, among that, I understood that bochs was more
+  accurate. I am planning to bring a configurable FPS in the future, if it happens, I hope it would fix this shitty problem.
 
 ## Credits
 - Bird sprite by [ma9ici4n](https://ma9ici4n.itch.io/pixel-art-bird-16x16) on itch.io
