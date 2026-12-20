@@ -5,7 +5,12 @@ mode (16 bit)
 
 Some screenshots:
 
-![Home UI](assets/images/home_ui.gif)
+
+![Home](assets/bmp/home.bmp)
+![Game](assets/bmp/mid_game.bmp)
+![Game Over](assets/bmp/game_over.bmp)
+![Gameplay](assets/gif/gameplay.gif)
+![Building](assets/gif/building.gif)
 
 ## Building
 

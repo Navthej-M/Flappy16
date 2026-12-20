@@ -1,9 +1,32 @@
-; this code contains the whole game
+; MIT License
+;
+; Copyright (c) 2026 Navthej
+;
+; Permission is hereby granted, free of charge, to any person obtaining a copy
+; of this software and associated documentation files (the "Software"), to deal
+; in the Software without restriction, including without limitation the rights
+; to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+; copies of the Software, and to permit persons to whom the Software is
+; furnished to do so, subject to the following conditions:
+;
+; The above copyright notice and this permission notice shall be included in all
+; copies or substantial portions of the Software.
+;
+; THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+; IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+; FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+; AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+; LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+; SOFTWARE.
+
+; This code contains the whole game
 
 %include "third-party/SCF16/SCF16/SCF16_Macros.inc"
 
 ; core game properties
 %define FPS                         60
+%define SCORE_Y_POS                 5
 %define SCORE_FONT_WIDTH            16
 %define SCORE_FONT_HEIGHT           16
 %define SCORE_SHADOW_OFFSET         2
@@ -19,16 +42,24 @@
 %define PIPE_LIP_COLOR              SCF_COLOR_EMERALD_1
 %define SCORE_COLOR                 SCF_COLOR_WHITE
 %define SCORE_SHADOW_COLOR          SCF_COLOR_BLACK
-
+%define GAME_OVER_SCREEN_BG_COLOR   SCF_COLOR_RED
+%define GAME_OVER_STR_COLOR         SCF_COLOR_WHITE
+%define GAME_OVER_SCORE_COLOR       SCF_COLOR_GRAY_1
+%define GAME_OVER_RESTARTHINT_COLOR SCF_COLOR_YELLOW_1
+%define GAME_OVER_HISCORE_STR_COLOR SCF_COLOR_YELLOW_2
 
 ; bird properties
+%define BIRD_INITIAL_X              60
+%define BIRD_INITIAL_Y              92
+%define BIRD_WIDTH                  16
+%define BIRD_HEIGHT                 16
 %define GRAVITY_FORCE               1
 %define FLAP_VELOCITY               7
 %define MAX_FALL_SPEED              10
 %define BIRD_ANIMATION_CHANGE_FRAME 4
 
 ; pipe propeties
-%define PIPES_COUNT                 4
+%define PIPES_COUNT                 5
 %define PIPES_GAP                   85 ; gap among seperate pipes
 %define PIPE_WIDTH                  15
 %define PIPE_SPEED                  1
@@ -38,194 +69,44 @@
 %define PIPE_LIP_HEIGHT             6
 %define PIPE_LIP_OFFSET             ((PIPE_LIP_WIDTH - PIPE_WIDTH) / 2)
 
+; game over
+%define GAME_OVER_FONT_WIDTH        16
+%define GAME_OVER_FONT_HEIGHT       16
+%define GAME_OVER_STR_Y_POS         (SCF_SCREEN_HEIGHT - GAME_OVER_FONT_HEIGHT \
+                                    + 1) / 2
+%define GAME_OVER_RESTARTHINT_FONTW 16
+%define GAME_OVER_RESTARTHINT_FONTH 16
+%define GAME_OVER_RESTARTHINT_Y     SCF_SCREEN_HEIGHT - \
+                                    GAME_OVER_RESTARTHINT_FONTH - 10
+%define GAME_OVER_HI_SCORE_FONTH    16
+%define GAME_OVER_HI_SCORE_X        0
+%define GAME_OVER_HI_SCORE_Y        0
+%define GAME_OVER_HI_SCORE_VAL_X    4
+%define GAME_OVER_HI_SCORE_VAL_Y    GAME_OVER_HI_SCORE_Y + \
+                                    GAME_OVER_HI_SCORE_FONTH + 6
+%define GAME_OVER_SCORE_Y           GAME_OVER_STR_Y_POS + GAME_OVER_FONT_HEIGHT\
+                                    + 10
+
 ; the pre mainloop
 main:
     ; initilizing the required stuffs
     call        SCF_Init
 
-    ; setting up initial pipe height for all pipes
-    mov         cx, PIPES_COUNT ; to repeat PIPES_COUNT times
-    mov         si, pipes ; si is the chosen one to point to the pipes
-    ._initial_reset_pipe_height_for_all_pipes:
-        mov         ax, si ; ax now pointing the pipe which si was
-        call        reset_pipe_height ; needed ax to point ONE pipe and it is
-        add         si, Pipe_size ; moving si to next pipe so next loop, next
-        loop        ._initial_reset_pipe_height_for_all_pipes ; loop ts
+    ; setting up initial pipe height and positions for all pipes
+    call        setup_initial_pipe_height_and_pos
 
     ; the mainloop
     .mainloop:
-        .INPUTS:
+        ; runing 'GAME' if game still fine else running 'GAME_OVER'
+        cmp         byte [game_over], 0
+        je          .goto_GAME
+        jmp         .goto_GAME_OVER
 
-        call        SCF_KeyPress
-        cmp         ax, 0
-        je          .UPDATE
-
-        ; managing keys
-
-        ; ' ' -> FLAP
-        cmp         al, ' '
-        jne          .do_flap
-
-        ; set game_started to true (only matters at first loop anyway) and flap
-        .do_flap:
-            mov         byte [game_started], 1
-            call        flap
-        .do_flap_end:
-
-        .UPDATE:
-
-        ; skipping this .update stage and going straight to .draw if game
-        ; hadn't started yet to not to start updating shits
-        cmp         byte [game_started], 0
-        je          .DRAW
-
-        ; gravity
-        add         word [bird_velocity], GRAVITY_FORCE
-
-        ; clamping the gravity
-        cmp         word [bird_velocity], MAX_FALL_SPEED
-        jle         .clamp_velocity_end
-
-        .clamp_velocity:
-            mov         word [bird_velocity], MAX_FALL_SPEED
-        .clamp_velocity_end:
-
-        ; applying gravity
-        mov         ax, [bird_velocity]
-        add         word [bird + SCF_Rect.y], ax
-
-        ; setting up pipe positions (same logic used before the mainloop for 
-        ; initial height for all pipes)
-        mov         cx, PIPES_COUNT
-        mov         si, pipes
-        ._manage_pipe_for_all_pipe:
-            mov         ax, si
-            call        manage_pipe
-            add         si, Pipe_size
-            loop        ._manage_pipe_for_all_pipe
-
-        ; collision and score
-        call        is_bird_good ; ax = 1 if true and 0 if not
-        cmp         ax, 1
-        je          .bird_alive
-        call        game_over
-
-        .bird_alive:
-            call        update_score
-
-        .DRAW:
-
-        ;
-        ; always
-        ;
-
-        ; clearing backdround with a good color for sky
-        mov         al, SKY_COLOR
-        call        SCF_SetColor
-        call        SCF_ClearScreen
-
-
-        ; dirt
-        mov         al, DIRT_COLOR
-        call        SCF_SetColor
-        mov         ax, dirt
-        call        SCF_DrawFilledRect
-
-        ; grass
-        mov         al, GRASS_COLOR
-        call        SCF_SetColor
-        mov         ax, grass
-        call        SCF_DrawFilledRect
-
-        ; the pipes
-        mov         cx, PIPES_COUNT
-        mov         si, pipes
-        ._draw_pipe_for_all_pipe:
-            mov         ax, si
-            call        draw_pipe
-            add         si, Pipe_size
-            loop        ._draw_pipe_for_all_pipe
-
-        ; the bird
-        mov         ax, bird
-        mov         bx, bird_animation
-        call        SCF_DrawAnimatedImg
-
-        ;
-        ; only if game not started
-        ;
-        cmp         byte [game_started], 0
-        jne         .draw_only_while_game_started
-
-        .draw_only_while_game_not_started:
-            ; version text
-            mov         al, HOME_VERSION_COLOR
-            call        SCF_SetColor
-            mov         ax, 2 ; x=2 (lil margin)
-            mov         bx, 184 ; y=184 (bottom)
-            mov         cx, version ; str=version
-            xor         dx, dx ; use default font
-            call        SCF_DrawStr
-
-            ; title text
-            mov         al, HOME_TITLE_COLOR
-            call        SCF_SetColor
-            mov         ax, 96 ; x=96
-            mov         bx, 16 ; y = 0
-            mov         cx, flappy16_title ; str=flappy16_title
-            xor         dx, dx ; use default font
-            call        SCF_DrawStr
-
-            ; start_info (PRESS SPACE) text
-            mov         al, HOME_PRESSSPACE_COLOR
-            call        SCF_SetColor
-            mov         ax, 80 ; x=80
-            mov         bx, 120 ; y=120
-            mov         cx, start_info ; str=start_info
-            xor         dx, dx ; use default font
-            call        SCF_DrawStr
-
-            ; skipping part to RESPECT `only if game started` section
+        .goto_GAME:
+            call        GAME
             jmp         .RENDER
-
-        ;
-        ; only if game started
-        ;
-
-        .draw_only_while_game_started:
-            ; for score shadw and score, ima draw shdow first then score after
-            ; it with negative to the offset cuz shadow is the one whose drawn 
-            ; first and is at the center
-
-            ; score
-            mov         al, SCORE_SHADOW_COLOR
-            call        SCF_SetColor
-
-            mov         ax, [score]
-            call        u16_to_str  ; ax = str ptr, bx = len in digits
-            mov         cx, ax ; cx = string
-
-            mov         ax, bx ; ax = length (digits)
-            imul        ax, SCORE_FONT_WIDTH ; ax = length * 16 = pixel width
-
-            mov         bx, SCF_SCREEN_WIDTH ; bx = screen_width
-            sub         bx, ax  ; bx = screen_width - pixel_width
-            shr         bx, 1 ; bx = (screen_width - pixel_width) / 2 = x
-
-            mov         ax, bx ; ax = x (for SCF_DrawStr)
-            mov         bx, 8 ; bx = y
-            mov         dx, score_font
-            call        SCF_DrawStr
-
-            ; score shadow
-            mov         si, ax ; saving x in si
-            mov         al, SCORE_COLOR
-            call        SCF_SetColor
-
-            mov         ax, si ; ax is back
-            add         ax, -SCORE_SHADOW_OFFSET
-            add         bx, -SCORE_SHADOW_OFFSET ; new position for the text
-            call        SCF_DrawStr ; other all are fine
+        .goto_GAME_OVER:
+            call        GAME_OVER
 
         .RENDER:
 
@@ -256,6 +137,382 @@ endstruc
 ; functions
 ;
 
+; the main game
+GAME:
+    pusha
+
+    .INPUTS:
+
+    call        SCF_KeyPress
+    cmp         ax, 0
+    je          .UPDATE
+
+    ; managing keys
+
+    ; ' ' -> FLAP
+    cmp         al, ' '
+    jne          .do_flap_end
+
+    ; set game_started to true (only matters at first loop anyway) and flap
+    mov         byte [game_started], 1
+    call        flap
+    .do_flap_end:
+
+    .UPDATE:
+
+    ; skipping this .update stage and going straight to .draw if game
+    ; hadn't started yet to not to start updating shits
+    cmp         byte [game_started], 0
+    je          .DRAW
+
+    ; gravity
+    add         word [bird_velocity], GRAVITY_FORCE
+
+    ; clamping the gravity
+    cmp         word [bird_velocity], MAX_FALL_SPEED
+    jle         .clamp_velocity_end
+
+    .clamp_velocity:
+        mov         word [bird_velocity], MAX_FALL_SPEED
+    .clamp_velocity_end:
+
+    ; applying gravity
+    mov         ax, [bird_velocity]
+    add         word [bird + SCF_Rect.y], ax
+
+    ; setting up pipe positions (same logic used before the mainloop for 
+    ; initial height for all pipes)
+    mov         cx, PIPES_COUNT
+    mov         si, pipes
+    ._manage_pipe_for_all_pipe:
+        mov         ax, si
+        call        manage_pipe
+        add         si, Pipe_size
+        loop        ._manage_pipe_for_all_pipe
+
+    ; collision and score
+    call        is_bird_good ; ax = 1 if true and 0 if not
+    cmp         ax, 1
+    je          .bird_alive
+    mov         byte [game_over], 1
+
+    .bird_alive:
+        call        update_score
+
+    .DRAW:
+
+    ;
+    ; always
+    ;
+
+    ; clearing backdround with a good color for sky
+    mov         al, SKY_COLOR
+    call        SCF_SetColor
+    call        SCF_ClearScreen
+
+
+    ; dirt
+    mov         al, DIRT_COLOR
+    call        SCF_SetColor
+    mov         ax, dirt
+    call        SCF_DrawFilledRect
+
+    ; grass
+    mov         al, GRASS_COLOR
+    call        SCF_SetColor
+    mov         ax, grass
+    call        SCF_DrawFilledRect
+
+    ; the pipes
+    mov         cx, PIPES_COUNT
+    mov         si, pipes
+    ._draw_pipe_for_all_pipe:
+        mov         ax, si
+        call        draw_pipe
+        add         si, Pipe_size
+        loop        ._draw_pipe_for_all_pipe
+
+    ; the bird
+    mov         ax, bird
+    mov         bx, bird_animation
+    call        SCF_DrawAnimatedImg
+
+    ;
+    ; only if game not started
+    ;
+
+    cmp         byte [game_started], 0
+    jne         .draw_only_while_game_started
+
+    .draw_only_while_game_not_started:
+        ; version text
+        mov         al, HOME_VERSION_COLOR
+        call        SCF_SetColor
+        mov         ax, 2 ; x=2 (lil margin)
+        mov         bx, 184 ; y=184 (bottom)
+        mov         cx, .version ; str=version
+        xor         dx, dx ; use default font
+        call        SCF_DrawStr
+
+        ; title text
+        mov         al, HOME_TITLE_COLOR
+        call        SCF_SetColor
+        mov         ax, 96 ; x=96
+        mov         bx, 16 ; y = 0
+        mov         cx, .flappy16_title ; str=flappy16_title
+        xor         dx, dx ; use default font
+        call        SCF_DrawStr
+
+        ; start_info (PRESS SPACE) text
+        mov         al, HOME_PRESSSPACE_COLOR
+        call        SCF_SetColor
+        mov         ax, 80 ; x=80
+        mov         bx, 120 ; y=120
+        mov         cx, .start_info ; str=start_info
+        xor         dx, dx ; use default font
+        call        SCF_DrawStr
+
+        ; skipping this part `only if game started` section
+        jmp         .DONE
+
+    ;
+    ; only if game started
+    ;
+
+    .draw_only_while_game_started:
+        ; for score shadw and score, ima draw shdow first then score after
+        ; it with negative to the offset cuz shadow is the one whose drawn 
+        ; first and is at the center
+
+        ; score color
+        mov         al, SCORE_SHADOW_COLOR
+        call        SCF_SetColor
+
+        ; getting position for centered x,y via `get_center_x_pos`
+        mov         ax, [score]
+        call        u16_to_str  ; ax = string ptr
+        mov         si, ax ; saving string ptr in si
+        mov         bx, SCORE_FONT_WIDTH ; bx = font width
+        call        get_center_x_pos
+
+        ; drawing score
+        mov         bx, SCORE_Y_POS ; bx = y position (ax was poiting to x)
+        mov         cx, si ; cx = string ptr (was saved to si before)
+        mov         dx, score_font
+        call        SCF_DrawStr
+
+        ; score shadow
+        mov         si, ax ; saving x in si
+        mov         al, SCORE_COLOR
+        call        SCF_SetColor
+
+        mov         ax, si ; ax is back
+        add         ax, -SCORE_SHADOW_OFFSET
+        add         bx, -SCORE_SHADOW_OFFSET ; new position for the text
+        call        SCF_DrawStr ; other all are fine
+
+        .DONE:
+            popa
+            ret
+
+    ; local variables
+    .version: db "v.", Flappy16_VERSION, 0 ; Flappy16_VERSION macro from MAIN.ASM
+    .flappy16_title: db "FLAPPY16", 0
+    .start_info: db "PRESS SPACE", 0
+
+; game over mode
+GAME_OVER:
+    pusha
+
+    .INPUTS:
+    call        SCF_KeyPress
+    cmp         ax, 0
+    je          .UPDATE
+
+    ; managing keys
+
+    ; return -> restart
+    cmp         al, 0x0D ; return key
+    jne         .restart_end
+    call        reset_game
+    .restart_end:
+
+    .UPDATE:
+
+    .DRAW:
+        ; clearing the bg with game over screen bg color
+        mov         al, GAME_OVER_SCREEN_BG_COLOR
+        call        SCF_SetColor
+        call        SCF_ClearScreen
+
+        ; high score label
+        mov         al, GAME_OVER_HISCORE_STR_COLOR
+        call        SCF_SetColor
+
+        mov         ax, GAME_OVER_HI_SCORE_X ; ax = x
+        mov         bx, GAME_OVER_HI_SCORE_Y ; bx = y
+        lea         cx, [.hi_score_str] ; cx = str ptr
+        xor         dx, dx ; default font
+        call        SCF_DrawStr
+
+        ; actual high score
+        mov         ax, [hi_score]
+        call        u16_to_str ; ax = str ptr
+
+        mov         si, ax ; saving str ptr in si
+        mov         ax, GAME_OVER_HI_SCORE_VAL_X ; ax = x
+        mov         bx, GAME_OVER_HI_SCORE_VAL_Y ; bx = y
+        mov         cx, si ; str ptr was saved in si
+        mov         dx, score_font ; score font
+        call        SCF_DrawStr
+
+        ; GAME OVER string
+        mov         al, GAME_OVER_STR_COLOR
+        call        SCF_SetColor
+
+        lea         ax, [.game_over_str] ; ax = str ptr
+        mov         bx, GAME_OVER_FONT_WIDTH
+        call        get_center_x_pos ; now ax is centered pos for the str
+
+        mov         bx, GAME_OVER_STR_Y_POS ; bx = y
+        lea         cx, [.game_over_str] ; cx = str ptr
+        xor         dx, dx ; default font
+        call        SCF_DrawStr
+
+        ; score
+        mov         al, GAME_OVER_SCORE_COLOR
+        call        SCF_SetColor
+
+        mov         ax, [score]
+        call        u16_to_str ; ax = str ptr
+        mov         si, ax ; saving str ptr in si
+
+        mov         bx, SCORE_FONT_WIDTH
+        call        get_center_x_pos ; now ax is centered
+
+        mov         bx, GAME_OVER_SCORE_Y ; bx=y
+        mov         cx, si ; str pre was saved in ax
+        mov         dx, score_font ; score font
+        call        SCF_DrawStr
+
+        ; hint
+        mov         al, GAME_OVER_RESTARTHINT_COLOR
+        call        SCF_SetColor
+
+        lea         ax, [.hint] ; ax = str ptr
+        mov         bx, GAME_OVER_RESTARTHINT_FONTW
+        call        get_center_x_pos ; now ax is centered pos for the str
+
+        mov         bx, GAME_OVER_RESTARTHINT_Y ; bx = y
+        lea         cx, [.hint] ; cx = str ptr
+        xor         dx, dx ; default font
+        call        SCF_DrawStr
+
+    .DONE:
+        popa
+        ret
+
+    ; local variables
+    .game_over_str: db "GAME OVER", 0
+    .hint: db "Press Return", 0
+    .hi_score_str: db "High Score:", 0
+
+; Will reset the whole game
+reset_game:
+    pusha
+
+    ; flags
+    mov         byte [game_over], 0 ; game_over=false
+    mov         byte [game_started], 0 ; game_started=false
+
+    ; score
+    mov         byte [score], 0 ; score=0
+
+    ; bird
+    mov         si, bird
+    mov         word [si + SCF_Rect.x], BIRD_INITIAL_X ; bird.x=BIRD_INITIAL_X
+    mov         word [si + SCF_Rect.y], BIRD_INITIAL_Y ; bird.y=BIRD_INITIAL_Y
+    mov         word [bird_velocity], 0 ; bird_velocity=0
+
+    ; pipes
+    call        setup_initial_pipe_height_and_pos
+
+    popa
+    ret
+
+; Will setup  initial pipe position and height for the game to start fresh
+setup_initial_pipe_height_and_pos:
+    pusha
+
+    mov         cx, PIPES_COUNT ; to repeat PIPES_COUNT times
+    mov         si, pipes ; si is the chosen one to point to the pipes
+    xor         bx, bx ; pipe index
+
+    ._initial_reset_pipe_height_and_maybe_pos_also_for_all_pipes:
+        mov         ax, si ; ax now pointing the pipe which si was
+
+        ; saving cx for `reset_pipe_height_and_maybe_pos_also` need cx
+        mov         dx, cx
+        mov         cx, 1 ; setting `wanna change pipe position also` true for
+                          ; `reset_pipe_height_and_maybe_pos_also`
+
+        ; ax is fine (pointing to pipe) and bx is fine (pipe index) and cx is
+        ; fine (true to change pos too)
+        call        reset_pipe_height_and_maybe_pos_also
+
+        add         si, Pipe_size ; moving si to next pipe so next loop, next
+        inc         bx
+
+        ; looping ts
+        mov         cx, dx ; recovering cx back
+        loop        ._initial_reset_pipe_height_and_maybe_pos_also_for_all_pipes
+
+    popa
+    ret
+
+; Will return (ax, bx) where the string with the font width and height will be
+; centered
+;
+; Args:
+;   ax: string pointer (null-terminated)
+;   bx: font width
+;
+; Return:
+;   ax: x position (screen_width - string_width) / 2
+get_center_x_pos:
+    push        si
+    push        bx
+    push        cx
+
+    mov         si, ax ; si gonna point the string
+    mov         cx, bx ; cx = font width
+    xor         bx, bx ; bx = length counter
+
+    ; finding length
+    .len_loop:
+        cmp         byte [si], 0
+        je          .len_done
+        inc         bx
+        inc         si
+        jmp         .len_loop
+
+    .len_done:
+
+    ; string_width = length * font_width (length in bx, font_width in cx)
+    mov         ax, bx
+    mul         cx          ; AX = AX * CX, result in DX:AX
+
+    ; x = (SCREEN_WIDTH - string_width) / 2
+    mov         bx, SCF_SCREEN_WIDTH
+    sub         bx, ax ; bx = screen_width - string_width
+    shr         bx, 1  ; bx /= 2
+    mov         ax, bx ; ax = centered x
+
+    pop         cx
+    pop         bx
+    pop         si
+    ret
+
 ; Decreases the bird y position by FLAP_VELOCITY to make it flap
 flap:
     mov         word [bird_velocity], -FLAP_VELOCITY
@@ -265,12 +522,16 @@ flap:
 ; Will reset the pipe's height
 ;
 ; Args:
-;   ax: piep
-reset_pipe_height:
+;   ax: pipe
+;   bx: pipe index
+;   cx: wanna change pipe position also? 1 or 0 (true or calse)
+reset_pipe_height_and_maybe_pos_also:
     pusha
 
     mov         word  [.pipe], ax
     mov         si, [.pipe]
+
+    mov         bp, bx ; saving the pipe index in bp
 
     ; pipe,top.h in position
     ; (PIPE_EDGE_THRESHOLD, (SCREEN_HEIGHT - PIPE_GAP - PIPE_EDGE_THRESHOLD))
@@ -298,13 +559,31 @@ reset_pipe_height:
     ; pipe,btm.h = SCREEN_HEIGHT - pipe.btm.y
     mov         word [si + Pipe.btm + SCF_Rect.h], ax
 
+    ; pipe.passed
+    mov         byte [si + Pipe.passed], 0
+
     ; lips y
-    mov         di, [si + Pipe.top + SCF_Rect.h]
+    mov         di, [si + Pipe.top + SCF_Rect.h] 
     ; pipe.top_lip.y = pipe.top.h
     mov         word [si + Pipe.top_lip + SCF_Rect.y], di
     mov         di, [si + Pipe.btm + SCF_Rect.y]
     ; pipe.btm_lip.y = pipe.btm.y
     mov         word [si + Pipe.btm_lip + SCF_Rect.y], di
+
+    ; pipe x if cx is true
+    cmp         cx, 1
+    jne         .done
+
+    ; x = SCREEN_WIDTH + pipe_index * PIPE_GAP
+    imul        ax, bp, PIPE_GAP ; ax = bp * PIPE_GAP
+    add         ax, SCF_SCREEN_WIDTH
+
+    mov         word [si + Pipe.top + SCF_Rect.x], ax
+    mov         word [si + Pipe.btm + SCF_Rect.x], ax
+    mov         word [si + Pipe.top_lip + SCF_Rect.x], ax
+    mov         word [si + Pipe.btm_lip + SCF_Rect.x], ax
+
+    .done:
 
     popa
     ret
@@ -330,8 +609,10 @@ manage_pipe:
     mov         byte [si + Pipe.passed], 0 ; passed=false
 
     ; new height for the pipe
+    mov         byte [si + Pipe.passed], 0
     mov         ax, si
-    call        reset_pipe_height
+    xor         cx, cx ; not to touch the position
+    call        reset_pipe_height_and_maybe_pos_also
 
     .just_move:
 
@@ -400,8 +681,8 @@ draw_pipe:
 ;
 ; Return:
 ;   ax: pointer to the string
-;   bx: length of string with no null terminator counted
 u16_to_str:
+    push        bx
     push        cx
     push        dx
     push        di
@@ -409,9 +690,7 @@ u16_to_str:
     mov         di, .num_buf + 5 ; pointing to the last byte the buffer
     mov         byte [di], 0 ; null-terminating it
     mov         bx, 10  ; base 10 divisor
-    mov         word [.len], 0 ; len = 0
     .loop:
-        inc         word [.len] ; ++(length of string with no null terminator)
         xor         dx, dx   ; clearing high word for 32-bit DX:AX / 10
         div         bx       ; AX = quotient, DX = remainder (0..9)
         add         dl, '0'  ; converting remainder to ASCII digit
@@ -421,16 +700,15 @@ u16_to_str:
         jnz         .loop    ; keep going if digits remain
 
     mov         ax, di ; returning pointer to first digit in AX
-    mov         bx, [.len]
 
     pop         di
     pop         dx
     pop         cx
+    pop         bx
     ret
 
     ; local variables
     .num_buf: times 6 db 0       ; max 5 digits ("65535") + 1 null byte
-    .len: dw 0
 
 ; Will return true if the bird is on the screen and is not touching the pipe
 ; and vice versa
@@ -485,13 +763,6 @@ is_bird_good:
     pop         bx
     ret
 
-;TODO: change to an actual game over function
-game_over:
-    pusha
-    mov         ax, 0
-    mov         word [bird_animation + SCF_Animation.playing], ax
-    popa
-    ret
 
 ; Check all the pipe: if a pipe's right edge is behind the bird and hasn't been
 ; scored yet, score.
@@ -512,9 +783,19 @@ update_score:
         cmp         ax, [bird + SCF_Rect.x]
         jg          .next ; >=, still in front, fuk score
 
-        ; bird passed it: score
+        ; bird passed it: score inc IF not game over
         mov         byte [si + Pipe.passed], 1 ; marking this pipe passed
+        cmp         byte [game_over], 0
+        jne         .update_score_end
         inc         word [score]
+        .update_score_end:
+
+        ; updating hi score
+        mov         ax, [score]
+        cmp         word [hi_score], ax
+        jge         .update_hi_score_end
+        mov         word [hi_score], ax
+        .update_hi_score_end:
 
     .next:
         add         si, Pipe_size
@@ -530,18 +811,13 @@ update_score:
 ; variables
 ;
 
-; strings
-version: db "v.", Flappy16_VERSION, 0 ; Flappy16_VERSION is macro from MAIN.ASM
-flappy16_title: db "FLAPPY16", 0
-start_info: db "PRESS SPACE", 0
-
-; bools
 game_started: db 0 ; made ts to make the game start only after a flap.
                    ; If flase, the loop will not go through .update
+game_over: db 0
 
-; words
 bird_velocity: dw 0
 score: dw 0
+hi_score: dw 0
 
 ;
 ; struc
@@ -568,12 +844,11 @@ grass:
 ; the flappy bird
 bird:
     istruc SCF_Rect
-        at SCF_Rect.x, dw 60
-        at SCF_Rect.y, dw 92
-        at SCF_Rect.w, dw 16
-        at SCF_Rect.h, dw 16
+        at SCF_Rect.x, dw BIRD_INITIAL_X
+        at SCF_Rect.y, dw BIRD_INITIAL_Y
+        at SCF_Rect.w, dw BIRD_WIDTH
+        at SCF_Rect.h, dw BIRD_HEIGHT
     iend
-
 
 ; the pipes
 pipes:
