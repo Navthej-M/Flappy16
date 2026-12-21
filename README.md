@@ -35,6 +35,8 @@ To emulate this, the most liekly going to work way would be to to:
 - Run on bochs with strictly `clock: sync=realtime, rtc_sync=1` (or after running `make`, `flappy16.img` will be inside `build/`, so
   running `make emulate-bochs` would most likely work)
 
+![Building](assets/gif/building.gif)
+
 > [!NOTE]
 > As I mentioned before, since this is 16 bit real mode, the FPS would vary on different environments. Among `qemu` and `bochs`, `bochs`
   with flags like `clock: sync=realtime, rtc_sync=1`. I tested this on bare metal too, among that, I understood that bochs was more
