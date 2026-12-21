@@ -25,7 +25,7 @@
 %include "third-party/SCF16/SCF16/SCF16_Macros.inc"
 
 ; core game properties
-%define FPS                         60
+%define DEFAULT_FPS                 60
 %define SCORE_Y_POS                 5
 %define SCORE_FONT_WIDTH            16
 %define SCORE_FONT_HEIGHT           16
@@ -35,6 +35,9 @@
 %define HOME_VERSION_COLOR          SCF_COLOR_NEUTRAL_DIM
 %define HOME_TITLE_COLOR            SCF_COLOR_YELLOW_1
 %define HOME_PRESSSPACE_COLOR       SCF_COLOR_GRAY_3
+%define HOME_FPS_LABEL_COLOR        SCF_COLOR_BLACK
+%define HOME_FPS_VALUE_LABEL_COLOR  SCF_COLOR_BLACK
+%define HOME_FPS_HINT_COLOR         SCF_COLOR_GREEN_2
 %define SKY_COLOR                   SCF_COLOR_LIGHT_CYAN
 %define DIRT_COLOR                  SCF_COLOR_BROWN
 %define GRASS_COLOR                 SCF_COLOR_LIGHT_GREEN
@@ -48,13 +51,29 @@
 %define GAME_OVER_RESTARTHINT_COLOR SCF_COLOR_YELLOW_1
 %define GAME_OVER_HISCORE_STR_COLOR SCF_COLOR_YELLOW_2
 
+; home
+%define HOME_FPS_LABEL_X            2
+%define HOME_FPS_LABEL_Y            2
+%define HOME_FPS_LABEL_FONT_H       16 ; default font
+%define HOME_FPS_VALUE_LABEL_X      4
+%define HOME_FPS_VALUE_LABEL_Y      HOME_FPS_LABEL_FONT_H + 2
+%define HOME_VERSION_TEXT_X         2
+%define HOME_VERSION_TEXT_Y         184
+%define HOME_TITLE_TEXT_X           96
+%define HOME_TITLE_TEXT_Y           16
+%define HOME_PRESSSPACE_X           80
+%define HOME_PRESSSPACE_Y           120
+%define HOME_FPS_HINT_X             4
+%define HOME_FPS_HINT_Y             HOME_FPS_VALUE_LABEL_Y + \
+                                    HOME_FPS_LABEL_FONT_H + 4
+
 ; bird properties
 %define BIRD_INITIAL_X              60
 %define BIRD_INITIAL_Y              92
 %define BIRD_WIDTH                  16
 %define BIRD_HEIGHT                 16
 %define GRAVITY_FORCE               1
-%define FLAP_VELOCITY               7
+%define FLAP_VELOCITY               8
 %define MAX_FALL_SPEED              10
 %define BIRD_ANIMATION_CHANGE_FRAME 4
 
@@ -113,7 +132,7 @@ main:
         call        SCF_Render
 
         ; sleeping for reducing to FPS
-        mov         ax, FPS
+        mov         ax, [fps]
         call        SCF_DelayForFPS
 
         jmp         .mainloop
@@ -152,11 +171,70 @@ GAME:
     ; ' ' -> FLAP
     cmp         al, ' '
     jne          .do_flap_end
-
     ; set game_started to true (only matters at first loop anyway) and flap
     mov         byte [game_started], 1
     call        flap
     .do_flap_end:
+
+    ; '1' -> 30 FPS
+    cmp         al, '1'
+    jne         .set_fps_30_end
+    mov         word [fps], 30
+    .set_fps_30_end:
+
+    ; '2' -> 60 FPS
+    cmp         al, '2'
+    jne         .set_fps_60_end
+    mov         word [fps], 60
+    .set_fps_60_end:
+
+    ; '3' -> 90 FPS
+    cmp         al, '3'
+    jne         .set_fps_90_end
+    mov         word [fps], 90
+    .set_fps_90_end:
+
+    ; '4' -> 120 FPS
+    cmp         al, '4'
+    jne         .set_fps_120_end
+    mov         word [fps], 120
+    .set_fps_120_end:
+
+    ; '5' -> 150 FPS
+    cmp         al, '5'
+    jne         .set_fps_150_end
+    mov         word [fps], 150
+    .set_fps_150_end:
+
+    ; '6' -> 180 FPS
+    cmp         al, '6'
+    jne         .set_fps_180_end
+    mov         word [fps], 180
+    .set_fps_180_end:
+
+    ; '7' -> 210 FPS
+    cmp         al, '7'
+    jne         .set_fps_210_end
+    mov         word [fps], 210
+    .set_fps_210_end:
+
+    ; '8' -> 240 FPS
+    cmp         al, '8'
+    jne         .set_fps_240_end
+    mov         word [fps], 240
+    .set_fps_240_end:
+
+    ; '9' -> 270 FPS
+    cmp         al, '9'
+    jne         .set_fps_270_end
+    mov         word [fps], 270
+    .set_fps_270_end:
+
+    ; '0' -> 300 FPS
+    cmp         al, '0'
+    jne         .set_fps_300_end
+    mov         word [fps], 300
+    .set_fps_300_end:
 
     .UPDATE:
 
@@ -245,30 +323,65 @@ GAME:
     jne         .draw_only_while_game_started
 
     .draw_only_while_game_not_started:
+        ; FPS label
+        mov         al, HOME_FPS_LABEL_COLOR
+        call        SCF_SetColor
+
+        mov         ax, HOME_FPS_LABEL_X ; x=HOME_FPS_LABEL_X
+        mov         bx, HOME_FPS_LABEL_Y ; y=HOME_FPS_LABEL_Y
+        lea         cx, [.fps_label] ; str=max_FPS_label
+        xor         dx, dx ; default font
+        call        SCF_DrawStr
+
+        ; FPS value label
+        mov         al, HOME_FPS_VALUE_LABEL_COLOR
+        call        SCF_SetColor
+
+        mov         ax, [fps] ; num=FPS
+        call        u16_to_str ; now ax=str ptr
+        mov         cx, ax ; CX=str ptr
+        mov         ax, HOME_FPS_VALUE_LABEL_X ; x=HOME_FPS_VALUE_LABEL_X
+        mov         bx, HOME_FPS_VALUE_LABEL_Y ; y=HOME_FPS_VALUE_LABEL_Y
+        xor         dx, dx ; default font
+        call        SCF_DrawStr
+
         ; version text
         mov         al, HOME_VERSION_COLOR
         call        SCF_SetColor
-        mov         ax, 2 ; x=2 (lil margin)
-        mov         bx, 184 ; y=184 (bottom)
-        mov         cx, .version ; str=version
+
+        mov         ax, HOME_VERSION_TEXT_X ; x=HOME_VERSION_TEXT_X
+        mov         bx, HOME_VERSION_TEXT_Y ; y=HOME_VERSION_TEXT_Y
+        lea         cx, [.version] ; str=version
         xor         dx, dx ; use default font
+        call        SCF_DrawStr
+
+        ; FPS adjust hint
+        mov         al, HOME_FPS_HINT_COLOR
+        call        SCF_SetColor
+
+        mov         ax, HOME_FPS_HINT_X ; x=HOME_FPS_HINT_X
+        mov         bx, HOME_FPS_HINT_Y ; y=below the FPS value
+        lea         cx, [.fps_adjust_hint]
+        xor         dx, dx ; default font
         call        SCF_DrawStr
 
         ; title text
         mov         al, HOME_TITLE_COLOR
         call        SCF_SetColor
-        mov         ax, 96 ; x=96
-        mov         bx, 16 ; y = 0
-        mov         cx, .flappy16_title ; str=flappy16_title
+
+        mov         ax, HOME_TITLE_TEXT_X ; x=HOME_TITLE_TEXT_X
+        mov         bx, HOME_TITLE_TEXT_Y ; y=HOME_TITLE_TEXT_Y
+        lea         cx, [.flappy16_title] ; str=flappy16_title
         xor         dx, dx ; use default font
         call        SCF_DrawStr
 
         ; start_info (PRESS SPACE) text
         mov         al, HOME_PRESSSPACE_COLOR
         call        SCF_SetColor
-        mov         ax, 80 ; x=80
-        mov         bx, 120 ; y=120
-        mov         cx, .start_info ; str=start_info
+
+        mov         ax, HOME_PRESSSPACE_X ; x=HOME_PRESSSPACE_X
+        mov         bx, HOME_PRESSSPACE_Y ; y=HOME_PRESSSPACE_Y
+        lea         cx, [.start_info] ; str=start_info
         xor         dx, dx ; use default font
         call        SCF_DrawStr
 
@@ -316,9 +429,11 @@ GAME:
             ret
 
     ; local variables
-    .version: db "v.", Flappy16_VERSION, 0 ; Flappy16_VERSION macro from MAIN.ASM
+    .version: db "v.", Flappy16_VERSION, 0 ; macro from MAIN.ASM
     .flappy16_title: db "FLAPPY16", 0
     .start_info: db "PRESS SPACE", 0
+    .fps_label: db "FPS: ", 0
+    .fps_adjust_hint: db "0-9: adjust FPS", 0
 
 ; game over mode
 GAME_OVER:
@@ -815,6 +930,7 @@ game_started: db 0 ; made ts to make the game start only after a flap.
                    ; If flase, the loop will not go through .update
 game_over: db 0
 
+fps: dw DEFAULT_FPS
 bird_velocity: dw 0
 score: dw 0
 hi_score: dw 0
