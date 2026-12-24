@@ -23,7 +23,7 @@
 [org 0x7c00]
 [bits 16]
 
-%define __SECTORS__ 98
+%define __SECTORS__ 60
 
 _start:
     ; setting up the stack RIGHT below this "bootloader" (0x00 -> 0x7C00)

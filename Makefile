@@ -10,7 +10,7 @@ DISK_IMG = $(BUILD_DIR)/flappy16.img
 ISO_IMG = $(BUILD_DIR)/flappy16.iso
 
 QEMU = qemu-system-i386
-QEMU_EXTRA_FLAGS = --full-screen
+QEMU_EXTRA_FLAGS = -display sdl
 
 #
 # Bochs config
@@ -62,7 +62,7 @@ $(ISO_IMG): $(DISK_IMG)
 	xorriso -as mkisofs -b flappy16.img -o $(ISO_IMG) $(ISO_ROOT)
 
 emulate-qemu: image
-	$(QEMU) $(QEMU_EXTRA_FLAGS) -drive format=raw,file=$(DISK_IMG)
+	$(QEMU) $(QEMU_EXTRA_FLAGS) -hda $(DISK_IMG)
 
 emulate-bochs: image
 	@rm -f $(DISK_IMG).lock

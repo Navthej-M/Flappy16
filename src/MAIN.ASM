@@ -26,7 +26,7 @@
 
 %define Flappy16_MajorVersion 1
 %define Flappy16_MinorVersion 1
-%define Flappy16_PatchVersion 0
+%define Flappy16_PatchVersion 1
 
 %macro MAKE_VER 3
     %defstr _MAJ %1
@@ -46,7 +46,3 @@ MAKE_VER Flappy16_MajorVersion, Flappy16_MinorVersion, Flappy16_PatchVersion
 
 ; right after it's padding, here, exactly at it's 0x7e00, game starts
 %include "src/flappy16.asm"
-
-; padding to fill up all sectors (sectors are stored in __SECTORS__ macro from)
-; src/boot.asm
-times ((__SECTORS__ + 1) * 512) - ($ - $$) db 0
