@@ -36,5 +36,5 @@ This is a basic Flappy Bird clone that **self-boots**, written from scratch in *
 
 ![Building](assets/gif/building.gif)
 
-## Credits
+## Extra Credits
 - Bird sprite by [ma9ici4n](https://ma9ici4n.itch.io/pixel-art-bird-16x16) on itch.io
